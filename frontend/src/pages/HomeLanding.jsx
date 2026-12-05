@@ -240,17 +240,19 @@ export default function HomeLanding() {
               Free Home Legal Health Checkup
             </p>
             <h1 className="font-brand text-5xl md:text-6xl font-bold leading-[1.05] mb-6 animate-fade-in-up animate-delay-100">
-              Could your family find everything without you?
+              If something happened to you tomorrow, would they know where to start?
             </h1>
             <p className="text-slate-300 text-lg md:text-xl leading-relaxed mb-8 animate-fade-in-up animate-delay-200">
-              Twelve plain questions about the accounts, papers and passwords your family would need if something
-              happened to you. There's no failing grade. You'll see what's already in good shape, what's worth a
-              look, and a simple first step for everything else.
+              Even families who did everything right have wills they haven't read in years. Find your gaps in 5
+              minutes, while there's still time to fix them.
             </p>
             <div className="flex flex-col items-stretch sm:items-center sm:self-start sm:inline-flex gap-3 animate-fade-in-up animate-delay-300">
               <StartButton testId="hero-start-home-checkup-btn" source="hero" />
               <p className="text-slate-400 text-sm text-center">
                 12 questions · about 5 minutes · confidential
+              </p>
+              <p className="text-slate-400 text-xs text-center">
+                Only about 1 in 3 U.S. adults has a will. (Pew Research Center, 2025)
               </p>
             </div>
           </div>
