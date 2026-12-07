@@ -54,6 +54,12 @@ KIT_HOME_SEQUENCE_ID = os.getenv("KIT_HOME_SEQUENCE_ID", "2956462")  # "CLBH Hom
 KIT_HOME_BUYER_TAG_ID = os.getenv("KIT_HOME_BUYER_TAG_ID", "25733963")  # "home-workbook-buyer"
 # Where the Home checkup sends people next (the Home Edition sales page)
 HOME_CTA_URL = os.getenv("HOME_CTA_URL", "https://www.jeppsonlaw.com/athome")
+# "kit": Home checkup results email is sent by Kit (Home sequence email 1)
+# from the results_url, result_label and top_gaps custom fields.
+# "kit-all": the business results email is skipped too. Anything else: SMTP.
+RESULTS_EMAIL_VIA = (os.getenv("RESULTS_EMAIL_VIA") or "smtp").strip().lower()
+CHECKUP_BASE_URL = (os.getenv("CHECKUP_BASE_URL") or "https://checkup.jeppsonlaw.com").rstrip("/")
+RESULT_LABELS = {"green": "Healthy", "yellow": "Worth a look", "red": "Fix now"}
 KIT_API_URL = "https://api.convertkit.com/v3"
 # Kit V4 API key (preferred). When set, subscribe_to_kit() uses the V4 API
 # instead of the legacy V3 endpoint, which needs the V3 API Secret.
@@ -2206,7 +2212,10 @@ async def create_lead(data: LeadCreate):
 
     # STEP 1: Send results email via SMTP (background thread - non-blocking)
     email_result = {"success": True, "status": "sending"}
-    if SMTP_USER and SMTP_PASSWORD:
+    via_kit = RESULTS_EMAIL_VIA in ("kit", "kit-all")
+    if via_kit and home:
+        email_result = {"success": True, "status": "sent by Kit"}
+    elif SMTP_USER and SMTP_PASSWORD:
         import threading
         # Capture variables for closure
         email_to = data.email
@@ -2239,20 +2248,23 @@ async def create_lead(data: LeadCreate):
                 except Exception as e:
                     logger.error(f"Background: Home email failed: {e}")
                 return
-            try:
-                result = send_results_email(
-                    to_email=email_to,
-                    first_name=email_first_name,
-                    risk_level=email_risk,
-                    score=email_score,
-                    red_risks=email_red_risks,
-                    yellow_risks=email_yellow_risks,
-                    green_risks=email_green_risks,
-                    area_scores=email_area_scores
-                )
-                logger.info(f"Background: Email result: {result}")
-            except Exception as e:
-                logger.error(f"Background: Email failed: {e}")
+            if RESULTS_EMAIL_VIA == "kit-all":
+                logger.info("Background: results email is sent by Kit; skipping SMTP results")
+            else:
+                try:
+                    result = send_results_email(
+                        to_email=email_to,
+                        first_name=email_first_name,
+                        risk_level=email_risk,
+                        score=email_score,
+                        red_risks=email_red_risks,
+                        yellow_risks=email_yellow_risks,
+                        green_risks=email_green_risks,
+                        area_scores=email_area_scores
+                    )
+                    logger.info(f"Background: Email result: {result}")
+                except Exception as e:
+                    logger.error(f"Background: Email failed: {e}")
             try:
                 intake = send_intake_email(
                     first_name=email_first_name,
@@ -2273,6 +2285,14 @@ async def create_lead(data: LeadCreate):
     else:
         email_result = {"success": False, "error": "SMTP not configured"}
 
+    results_fields = {}
+    if data.assessment_id:
+        results_fields = {
+            "results_url": f"{CHECKUP_BASE_URL}/results/{data.assessment_id}",
+            "result_label": RESULT_LABELS.get(risk_level_str, ""),
+            "top_gaps": ", ".join([t for t in lead.top_risks if t][:3]),
+        }
+
     # STEP 2: Subscribe to Kit for marketing list. Home leads are tagged and added
     # to the Home follow-up sequence, so they never enter the business sequence.
     if home:
@@ -2282,7 +2302,7 @@ async def create_lead(data: LeadCreate):
         else:
             kit_result = await _subscribe_to_kit_v4(
                 data.email, data.first_name, data.last_name,
-                risk_level_str, score_str, top_risks_str, None,
+                risk_level_str, score_str, top_risks_str, results_fields,
                 targets=[f"tags/{KIT_HOME_TAG_ID}", f"sequences/{KIT_HOME_SEQUENCE_ID}"],
                 skip_sequences_if_tag=KIT_HOME_BUYER_TAG_ID or None,
             )
@@ -2294,7 +2314,7 @@ async def create_lead(data: LeadCreate):
         risk_level=risk_level_str,
         score=score_str,
         top_risks=top_risks_str,
-        extra_fields=(None if home else kit_profile_fields(lead.business_profile)),
+        extra_fields={**(kit_profile_fields(lead.business_profile) or {}), **results_fields},
         form_id=(KIT_HOME_FORM_ID if home else None),
     )
 
