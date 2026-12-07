@@ -1506,12 +1506,12 @@ QUESTIONS["home"] = [
         # fair to a household with a sound will-only plan. The deed fact moved
         # into why_it_matters so it is not lost.
         "id": "h3",
-        "text": "Does your will or trust still name the people you would choose today, for who inherits, who is in charge and who would raise your children? Has anyone read it in the last five years?",
+        "text": "Do you have a will or trust that names the people you would choose today: who inherits, who is in charge and who would raise your children? Has anyone read it in the last five years?",
         "why_it_matters": "Without a will or trust, your state decides who inherits and a judge chooses the guardian for your children. And a plan signed years ago can quietly stop matching your life. If you have a trust, check that your house is titled in it: a trust only controls what has been put into it, and an unfunded trust sends the house through probate anyway.",
         "options": _opts(
             "Yes, it names the right people, and someone has read it in the last five years.",
             "We have one, but nobody has read it in five years or more.",
-            "No, or I am not sure.",
+            "We don't have one, or I'm not sure what it says.",
         ),
         "area": "home_estate"
     },
