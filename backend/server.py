@@ -64,8 +64,16 @@ KIT_V4_API_URL = "https://api.kit.com/v4"
 # Credentials must be set in Railway environment variables
 ERIC_EMAIL = (os.getenv("ERIC_EMAIL") or "").strip()
 ERIC_EMAIL_PASSWORD = (os.getenv("ERIC_EMAIL_PASSWORD") or "").strip()
-SMTP_SERVER = "outbound-us1.ppe-hosted.com"
-SMTP_PORT = 587
+# Sending account. Set SMTP_USER / SMTP_PASSWORD to a dedicated sender such as
+# noreply@jeppsonlaw.com. If they are not set, fall back to Eric's account.
+SMTP_USER = (os.getenv("SMTP_USER") or "").strip() or ERIC_EMAIL
+SMTP_PASSWORD = (os.getenv("SMTP_PASSWORD") or "").strip() or ERIC_EMAIL_PASSWORD
+# Where intake summaries go and where prospect replies should land.
+NOTIFY_EMAIL = ERIC_EMAIL or SMTP_USER
+# Mail server. Defaults to Proofpoint; set SMTP_HOST=smtp.office365.com to send
+# directly through Microsoft 365 with the SMTP_USER account's M365 password.
+SMTP_SERVER = (os.getenv("SMTP_HOST") or "").strip() or "outbound-us1.ppe-hosted.com"
+SMTP_PORT = int((os.getenv("SMTP_PORT") or "").strip() or 587)
 
 
 # Squarespace shop products, keyed by the quiz's internal area IDs
@@ -79,6 +87,25 @@ PILLAR_PRODUCTS = {
     "insurance": {"pillar": 5, "url": f"{SHOP_BASE_URL}/shop/p/pillar-5-checklist-insurance-claims-readiness"},
     "systems": {"pillar": 6, "url": f"{SHOP_BASE_URL}/shop/p/pillar-6-checklist-systems-records-digital-risk"},
 }
+
+
+def display_first_name(name: Optional[str]) -> str:
+    """Capitalize a first name typed in all lowercase ("kristin" -> "Kristin").
+
+    Names with any capital letter are left as typed, so "McKenna" or "DeShawn" stay intact.
+    """
+    name = (name or "").strip()
+    if name and name == name.lower():
+        return name.title()
+    return name
+
+
+def display_score(score: str) -> str:
+    """Show a stored score like "61.1%" as a whole number ("61%")."""
+    try:
+        return f"{round(float(str(score).rstrip('%')))}%"
+    except (TypeError, ValueError):
+        return score
 
 
 def email_shop_url(url: str, content: str) -> str:
@@ -111,7 +138,7 @@ def send_results_email(
     logger.info(f"Red Risks: {len(red_risks)}, Yellow: {len(yellow_risks)}, Green: {len(green_risks)}")
 
     # Check if SMTP is configured (must have non-empty values)
-    if not ERIC_EMAIL or not ERIC_EMAIL_PASSWORD or len(ERIC_EMAIL.strip()) == 0 or len(ERIC_EMAIL_PASSWORD.strip()) == 0:
+    if not SMTP_USER or not SMTP_PASSWORD:
         logger.warning("SMTP credentials not configured - skipping email send")
         return {"success": False, "error": "SMTP credentials not configured"}
 
@@ -221,7 +248,7 @@ def send_results_email(
 <td style="padding:14px 16px;">
 <span style="font-size:14px;font-weight:600;color:#333;display:block;margin-bottom:2px;word-break:normal;white-space:normal;">{area_display_names.get(aid, aid)}</span>
 <span style="font-size:12px;font-weight:600;color:{tag_color};display:block;margin-bottom:10px;word-break:normal;white-space:normal;">{tag_text}</span>
-<a href="{product_link}" style="display:inline-block;background:#1e2d4a;color:#ffffff;font-size:14px;font-weight:600;padding:10px 20px;border-radius:6px;text-decoration:none;word-break:normal;white-space:nowrap;">Get the Pillar {product["pillar"]} Checklist ($67) &rarr;</a>
+<a href="{product_link}" style="display:inline-block;background:#1e2d4a;color:#ffffff;font-size:14px;font-weight:600;padding:10px 20px;border-radius:6px;text-decoration:none;word-break:normal;white-space:nowrap;">Get the Pillar {product["pillar"]} checklist ($67) &rarr;</a>
 </td>
 </tr>
 </table>'''
@@ -235,13 +262,13 @@ def send_results_email(
 <td style="padding:16px;">
 <span style="font-size:15px;font-weight:700;color:#333;display:block;margin-bottom:4px;word-break:normal;white-space:normal;">{len(weak_area_ids)} of your 6 pillars need work. Get all 6 checklists and save.</span>
 <span style="font-size:13px;color:#555;display:block;margin-bottom:12px;word-break:normal;white-space:normal;">The 6 Pillar Bundle covers every area of your business for $299 instead of $402 when purchased separately.</span>
-<a href="{bundle_link}" style="display:inline-block;background:#F97316;color:#ffffff;font-size:14px;font-weight:600;padding:12px 24px;border-radius:6px;text-decoration:none;word-break:normal;white-space:nowrap;">Get the Complete Bundle ($299)</a>
+<a href="{bundle_link}" style="display:inline-block;background:#F97316;color:#ffffff;font-size:14px;font-weight:600;padding:12px 24px;border-radius:6px;text-decoration:none;word-break:normal;white-space:nowrap;">Get the complete bundle ($299)</a>
 </td>
 </tr>
 </table>'''
         fix_it_section = f'''<table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
 <tr>
-<td style="font-size:16px;font-weight:700;color:#1e2d4a;padding-bottom:6px;word-break:normal;white-space:normal;">Your Next Step: Fix What This Quiz Found</td>
+<td style="font-size:16px;font-weight:700;color:#1e2d4a;padding-bottom:6px;word-break:normal;white-space:normal;">Your next step: fix what this checkup found</td>
 </tr>
 <tr>
 <td style="font-size:13px;color:#555;padding-bottom:14px;word-break:normal;white-space:normal;">Each pillar below has a step-by-step self-assessment checklist that shows you exactly what to fix and how, in plain English. Start with your weakest pillar.</td>
@@ -261,7 +288,7 @@ def send_results_email(
 <td style="padding:16px;text-align:center;">
 <span style="font-size:15px;font-weight:700;color:#333;display:block;margin-bottom:4px;word-break:normal;white-space:normal;">Strong score. Keep it that way.</span>
 <span style="font-size:13px;color:#555;display:block;margin-bottom:12px;word-break:normal;white-space:normal;">Laws and businesses both change. The 6 Pillar Checklist Bundle gives you a repeatable annual checkup you can run yourself, for $299.</span>
-<a href="{bundle_link}" style="display:inline-block;background:#1e2d4a;color:#ffffff;font-size:14px;font-weight:600;padding:12px 24px;border-radius:6px;text-decoration:none;word-break:normal;white-space:nowrap;">Get the Bundle ($299)</a>
+<a href="{bundle_link}" style="display:inline-block;background:#1e2d4a;color:#ffffff;font-size:14px;font-weight:600;padding:12px 24px;border-radius:6px;text-decoration:none;word-break:normal;white-space:nowrap;">Get the bundle ($299)</a>
 </td>
 </tr>
 </table>'''
@@ -300,10 +327,10 @@ def send_results_email(
 <td style="padding:32px;">
 <table width="100%" cellpadding="0" cellspacing="0">
 <tr>
-<td style="font-size:16px;color:#333;padding-bottom:8px;word-break:normal;white-space:normal;">Hi {first_name or "there"},</td>
+<td style="font-size:16px;color:#333;padding-bottom:8px;word-break:normal;white-space:normal;">Hi {display_first_name(first_name) or "there"},</td>
 </tr>
 <tr>
-<td style="font-size:15px;color:#555;padding-bottom:24px;word-break:normal;white-space:normal;">Thank you for completing the Clean Legal Bill of Health Assessment. Here are your personalized results.</td>
+<td style="font-size:15px;color:#555;padding-bottom:24px;word-break:normal;white-space:normal;">Thank you for completing the Clean Legal Bill of Health&trade; checkup. Here are your personalized results.</td>
 </tr>
 </table>
 
@@ -313,17 +340,17 @@ def send_results_email(
 <td style="padding:24px;">
 <table width="100%" cellpadding="0" cellspacing="0">
 <tr>
-<td style="font-size:13px;font-weight:600;color:#888;text-transform:uppercase;letter-spacing:1px;padding-bottom:16px;word-break:normal;white-space:normal;">Your Results</td>
+<td style="font-size:13px;font-weight:600;color:#888;text-transform:uppercase;letter-spacing:1px;padding-bottom:16px;word-break:normal;white-space:normal;">Your results</td>
 </tr>
 </table>
 
-<!-- Risk Level Card -->
+<!-- Result Card -->
 <table width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:8px;border:1px solid #e2e8f0;margin-bottom:12px;">
 <tr>
 <td style="padding:16px;text-align:center;">
 <table width="100%" cellpadding="0" cellspacing="0">
 <tr>
-<td style="font-size:12px;color:#888;text-transform:uppercase;padding-bottom:8px;word-break:normal;white-space:normal;">Risk Level</td>
+<td style="font-size:12px;color:#888;text-transform:uppercase;padding-bottom:8px;word-break:normal;white-space:normal;">Your result</td>
 </tr>
 <tr>
 <td align="center">
@@ -341,10 +368,10 @@ def send_results_email(
 <td style="padding:16px;text-align:center;">
 <table width="100%" cellpadding="0" cellspacing="0">
 <tr>
-<td style="font-size:12px;color:#888;text-transform:uppercase;padding-bottom:8px;word-break:normal;white-space:normal;">Overall Score</td>
+<td style="font-size:12px;color:#888;text-transform:uppercase;padding-bottom:8px;word-break:normal;white-space:normal;">Overall score</td>
 </tr>
 <tr>
-<td style="font-size:28px;font-weight:700;color:#1e2d4a;word-break:normal;white-space:normal;">{score}</td>
+<td style="font-size:28px;font-weight:700;color:#1e2d4a;word-break:normal;white-space:normal;">{display_score(score)}</td>
 </tr>
 </table>
 </td>
@@ -357,7 +384,7 @@ def send_results_email(
 <td style="padding:16px;">
 <table width="100%" cellpadding="0" cellspacing="0">
 <tr>
-<td style="font-size:13px;font-weight:600;color:#1e2d4a;padding-bottom:16px;word-break:normal;white-space:normal;">Your Risk Areas</td>
+<td style="font-size:13px;font-weight:600;color:#1e2d4a;padding-bottom:16px;word-break:normal;white-space:normal;">Where to start</td>
 </tr>
 <tr>
 <td>
@@ -376,11 +403,11 @@ def send_results_email(
 <!-- Message -->
 <table width="100%" cellpadding="0" cellspacing="0">
 <tr>
-<td style="font-size:15px;color:#555;padding-bottom:24px;word-break:normal;white-space:normal;">These are areas where your business may have legal exposure that could cost you significantly if left unaddressed. The good news? Most of these risks can be resolved quickly with the right legal foundation in place.</td>
+<td style="font-size:15px;color:#555;padding-bottom:24px;word-break:normal;white-space:normal;">These are the areas where a gap could cost your business if it is left alone. The good news is that most of them can be fixed quickly with the right legal foundation in place.</td>
 </tr>
 </table>
 
-<!-- Fix What This Quiz Found -->
+<!-- Fix what this checkup found -->
 {fix_it_section}
 
 <!-- CTA Buttons -->
@@ -388,13 +415,13 @@ def send_results_email(
 <tr>
 <td align="center" style="padding-bottom:12px;">
 <a href="https://jeppsonlaw.cliogrow.com/book/5d7625ad3292b0e84db81965f80ee5f4"
-style="display:inline-block;background:#F97316;color:#ffffff;font-size:16px;font-weight:600;padding:14px 32px;border-radius:8px;text-decoration:none;word-break:normal;white-space:nowrap;"><img src="https://checkup.jeppsonlaw.com/email-calendar.png" width="18" height="18" alt="" style="vertical-align:middle;margin-right:8px;border:0;"><span style="vertical-align:middle;">Schedule Your Free Legal Risk Review</span></a>
+style="display:inline-block;background:#F97316;color:#ffffff;font-size:16px;font-weight:600;padding:14px 32px;border-radius:8px;text-decoration:none;word-break:normal;white-space:nowrap;"><img src="https://checkup.jeppsonlaw.com/email-calendar.png" width="18" height="18" alt="" style="vertical-align:middle;margin-right:8px;border:0;"><span style="vertical-align:middle;">Book my free 15-minute legal health call</span></a>
 </td>
 </tr>
 <tr>
 <td align="center" style="padding-bottom:24px;">
 <a href="{shop_cta_link}"
-style="display:inline-block;background:#1e2d4a;color:#ffffff;font-size:16px;font-weight:600;padding:14px 32px;border-radius:8px;text-decoration:none;word-break:normal;white-space:nowrap;"><img src="https://checkup.jeppsonlaw.com/email-cart.png" width="18" height="18" alt="" style="vertical-align:middle;margin-right:8px;border:0;"><span style="vertical-align:middle;">Purchase a Checklist</span></a>
+style="display:inline-block;background:#1e2d4a;color:#ffffff;font-size:16px;font-weight:600;padding:14px 32px;border-radius:8px;text-decoration:none;word-break:normal;white-space:nowrap;"><img src="https://checkup.jeppsonlaw.com/email-cart.png" width="18" height="18" alt="" style="vertical-align:middle;margin-right:8px;border:0;"><span style="vertical-align:middle;">Shop the checklists</span></a>
 </td>
 </tr>
 </table>
@@ -402,6 +429,9 @@ style="display:inline-block;background:#1e2d4a;color:#ffffff;font-size:16px;font
 <table width="100%" cellpadding="0" cellspacing="0">
 <tr>
 <td style="font-size:14px;color:#888;word-break:normal;white-space:normal;">No obligation. We will walk you through exactly what these results mean for your business and what steps make sense next.</td>
+</tr>
+<tr>
+<td style="font-size:12px;color:#999;padding-top:16px;word-break:normal;white-space:normal;">This email is general information, not legal advice, and no attorney-client relationship is created by reading or replying. Eric Jeppson is licensed in California and Utah.</td>
 </tr>
 </table>
 
@@ -434,9 +464,11 @@ style="display:inline-block;background:#1e2d4a;color:#ffffff;font-size:16px;font
 
     # Create the email message
     msg = MIMEMultipart("alternative")
-    msg["Subject"] = "Your Legal Risk Assessment Results"
-    msg["From"] = f"Eric Jeppson | Jeppson Law <{ERIC_EMAIL}>"
+    msg["Subject"] = "Your Clean Legal Bill of Health™ checkup results"
+    msg["From"] = f"Eric Jeppson | Jeppson Law <{SMTP_USER}>"
     msg["To"] = to_email
+    if NOTIFY_EMAIL and NOTIFY_EMAIL.lower() != SMTP_USER.lower():
+        msg["Reply-To"] = NOTIFY_EMAIL
 
     # Attach HTML body
     msg.attach(MIMEText(html_body, "html"))
@@ -451,9 +483,9 @@ style="display:inline-block;background:#1e2d4a;color:#ffffff;font-size:16px;font
             with smtplib.SMTP(SMTP_SERVER, SMTP_PORT, timeout=30) as server:
                 server.starttls()
                 logger.info(f"Attempt {attempt}: STARTTLS enabled, logging in...")
-                server.login(ERIC_EMAIL, ERIC_EMAIL_PASSWORD)
+                server.login(SMTP_USER, SMTP_PASSWORD)
                 logger.info(f"Attempt {attempt}: Login successful, sending email...")
-                server.sendmail(ERIC_EMAIL, to_email, msg.as_string())
+                server.sendmail(SMTP_USER, to_email, msg.as_string())
                 logger.info(f"EMAIL SENT SUCCESSFULLY on attempt {attempt}!")
                 return {"success": True}
 
@@ -595,7 +627,7 @@ def send_intake_email(
     profile: Dict[str, Any],
 ) -> Dict[str, Any]:
     """Send Eric a plain-text audit prep summary for a completed checkup."""
-    if not ERIC_EMAIL or not ERIC_EMAIL_PASSWORD:
+    if not SMTP_USER or not SMTP_PASSWORD or not NOTIFY_EMAIL:
         return {"success": False, "error": "SMTP credentials not configured"}
 
     labels = profile_labels(profile)
@@ -632,15 +664,15 @@ def send_intake_email(
 
     msg = MIMEText("\n".join(lines), "plain")
     msg["Subject"] = f"Checkup completed: {name}"
-    msg["From"] = f"CLBH Checkup <{ERIC_EMAIL}>"
-    msg["To"] = ERIC_EMAIL
+    msg["From"] = f"CLBH Checkup <{SMTP_USER}>"
+    msg["To"] = NOTIFY_EMAIL
 
     for attempt in range(1, 4):
         try:
             with smtplib.SMTP(SMTP_SERVER, SMTP_PORT, timeout=30) as server:
                 server.starttls()
-                server.login(ERIC_EMAIL, ERIC_EMAIL_PASSWORD)
-                server.sendmail(ERIC_EMAIL, ERIC_EMAIL, msg.as_string())
+                server.login(SMTP_USER, SMTP_PASSWORD)
+                server.sendmail(SMTP_USER, NOTIFY_EMAIL, msg.as_string())
                 logger.info("Intake email sent to Eric")
                 return {"success": True}
         except smtplib.SMTPAuthenticationError as e:
@@ -871,11 +903,12 @@ def test_smtp_connection() -> Dict[str, Any]:
     result = {
         "server": SMTP_SERVER,
         "port": SMTP_PORT,
-        "username": ERIC_EMAIL,
-        "password_set": bool(ERIC_EMAIL_PASSWORD),
+        "username": SMTP_USER,
+        "password_set": bool(SMTP_PASSWORD),
+        "notify_email": NOTIFY_EMAIL,
     }
 
-    if not ERIC_EMAIL or not ERIC_EMAIL_PASSWORD:
+    if not SMTP_USER or not SMTP_PASSWORD:
         result["success"] = False
         result["error"] = "SMTP credentials not configured"
         return result
@@ -883,7 +916,7 @@ def test_smtp_connection() -> Dict[str, Any]:
     try:
         with smtplib.SMTP(SMTP_SERVER, SMTP_PORT, timeout=15) as server:
             server.starttls()
-            server.login(ERIC_EMAIL, ERIC_EMAIL_PASSWORD)
+            server.login(SMTP_USER, SMTP_PASSWORD)
             result["success"] = True
             return result
     except smtplib.SMTPAuthenticationError as e:
@@ -2096,6 +2129,9 @@ async def create_lead(data: LeadCreate):
     logger.info("=" * 50)
     logger.info("LEAD CAPTURE FORM SUBMITTED")
     logger.info("=" * 50)
+    data.first_name = display_first_name(data.first_name)
+    if data.last_name:
+        data.last_name = display_first_name(data.last_name)
     logger.info(f"First Name: {data.first_name}")
     logger.info(f"Last Name: {data.last_name}")
     logger.info(f"Email: {data.email}")
@@ -2170,7 +2206,7 @@ async def create_lead(data: LeadCreate):
 
     # STEP 1: Send results email via SMTP (background thread - non-blocking)
     email_result = {"success": True, "status": "sending"}
-    if ERIC_EMAIL and ERIC_EMAIL_PASSWORD:
+    if SMTP_USER and SMTP_PASSWORD:
         import threading
         # Capture variables for closure
         email_to = data.email
