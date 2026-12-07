@@ -413,6 +413,15 @@ export default function AssessmentWizard() {
 
                 <p className="text-slate-400 text-xs text-center">
                   We respect your inbox. Your results will be emailed to you along with helpful guidance from Jeppson Law.
+                  {isHome && (
+                    <>
+                      {" "}See our{" "}
+                      <a href="/privacy/" target="_blank" rel="noopener noreferrer" className="underline">
+                        privacy policy
+                      </a>
+                      .
+                    </>
+                  )}
                 </p>
               </form>
             </CardContent>
