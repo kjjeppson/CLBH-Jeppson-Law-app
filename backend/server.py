@@ -2265,6 +2265,11 @@ async def create_lead(data: LeadCreate):
                     logger.info(f"Background: Email result: {result}")
                 except Exception as e:
                     logger.error(f"Background: Email failed: {e}")
+            if RESULTS_EMAIL_VIA == "kit-all":
+                # Eric's intake summary is sent by the Zapier zap "Business checkup
+                # intake email to Eric" (Kit form subscriber -> Email by Zapier).
+                logger.info("Background: intake summary is sent by Zapier; skipping SMTP intake")
+                return
             try:
                 intake = send_intake_email(
                     first_name=email_first_name,
