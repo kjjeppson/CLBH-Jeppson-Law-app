@@ -134,6 +134,6 @@ Backend runs via `Procfile`: `uvicorn server:app --host 0.0.0.0 --port ${PORT:-8
 | `KIT_API_KEY` | Backend | Legacy: Kit V3 API Secret, used only if `KIT_V4_API_KEY` is unset |
 | `KIT_FORM_ID` | Backend | ConvertKit form ID |
 | `KIT_TAG_ID` | Backend | ConvertKit tag ID |
-| `RESULTS_EMAIL_VIA` | Backend | `kit`: the Home results email is sent by Kit (Home sequence email 1, from the `results_url`, `result_label` and `top_gaps` custom fields) and no SMTP results email is sent. `kit-all`: the business results email is skipped too. Default `smtp` |
+| `RESULTS_EMAIL_VIA` | Backend | `kit`: the Home results email is sent by Kit (Home sequence email 1, from the `results_url`, `result_label` and `top_gaps` custom fields) and no SMTP results email is sent. `kit-all`: the business results email is skipped too, and so is Eric's SMTP intake email (Zapier zap "Business checkup intake email to Eric" sends it from Kit's form subscriber event). Default `smtp` |
 | `CHECKUP_BASE_URL` | Backend | Base for `results_url` (default https://checkup.jeppsonlaw.com) |
 | `REACT_APP_BACKEND_URL` | Frontend | Backend API base URL |
